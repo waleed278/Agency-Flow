@@ -1,0 +1,218 @@
+name: agencyflow
+
+services:
+
+  postgres:
+    image: postgres:16.16
+    restart: unless-stopped
+
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD}
+      N8N_DB_PASSWORD: ${N8N_DB_PASSWORD}
+
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./infrastructure/init-db.sh:/docker-entrypoint-initdb.d/init-db.sh:ro
+
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h localhost -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+    networks:
+      - agencyflow_network
+
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:${N8N_VERSION}
+    restart: unless-stopped
+
+    ports:
+      - "127.0.0.1:5680:5678"
+
+    environment:
+      DB_TYPE: postgresdb
+      DB_POSTGRESDB_HOST: postgres
+      DB_POSTGRESDB_PORT: 5432
+      DB_POSTGRESDB_DATABASE: n8n
+      DB_POSTGRESDB_USER: n8n
+      DB_POSTGRESDB_PASSWORD: ${N8N_DB_PASSWORD}
+
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY}
+
+      N8N_HOST: localhost
+      N8N_PORT: 5678
+      N8N_PROTOCOL: http
+
+      WEBHOOK_URL: http://localhost:5680/
+      N8N_EDITOR_BASE_URL: http://localhost:5680/
+
+      GENERIC_TIMEZONE: Asia/Karachi
+      TZ: Asia/Karachi
+
+      N8N_RUNNERS_ENABLED: "true"
+      N8N_RUNNERS_MODE: external
+      N8N_RUNNERS_AUTH_TOKEN: ${RUNNERS_AUTH_TOKEN}
+      N8N_RUNNERS_BROKER_LISTEN_ADDRESS: 0.0.0.0
+
+    volumes:
+      - n8n_data:/home/node/.n8n
+
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+    networks:
+      - agencyflow_network
+
+  task-runner:
+    image: n8nio/runners:${N8N_VERSION}
+    restart: unless-stopped
+
+    environment:
+      N8N_RUNNERS_TASK_BROKER_URI: http://n8n:5679
+      N8N_RUNNERS_AUTH_TOKEN: ${RUNNERS_AUTH_TOKEN}
+
+    depends_on:
+      - n8n
+
+    networks:
+      - agencyflow_network
+  qdrant:
+    image: qdrant/qdrant:v1.16.3
+    restart: unless-stopped
+
+    environment:
+      QDRANT__SERVICE__API_KEY: ${QDRANT_API_KEY}
+
+    ports:
+      - "127.0.0.1:6333:6333"
+
+    volumes:
+      - qdrant_data:/qdrant/storage
+
+    networks:
+      - agencyflow_network
+  
+  crm-db:
+    image: mariadb:11.4
+    restart: unless-stopped
+
+    environment:
+      MARIADB_ROOT_PASSWORD: ${CRM_DB_ROOT_PASSWORD}
+      MARIADB_DATABASE: espocrm
+      MARIADB_USER: espocrm
+      MARIADB_PASSWORD: ${CRM_DB_PASSWORD}
+
+    volumes:
+      - crm_db_data:/var/lib/mysql
+
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+    networks:
+      - agencyflow_network
+
+  espocrm:
+    image: espocrm:10.1.6
+    restart: unless-stopped
+
+    environment:
+      ESPOCRM_DATABASE_HOST: crm-db
+      ESPOCRM_DATABASE_NAME: espocrm
+      ESPOCRM_DATABASE_USER: espocrm
+      ESPOCRM_DATABASE_PASSWORD: ${CRM_DB_PASSWORD}
+
+      ESPOCRM_ADMIN_USERNAME: admin
+      ESPOCRM_ADMIN_PASSWORD: ${CRM_ADMIN_PASSWORD}
+
+      ESPOCRM_SITE_URL: http://localhost:8080
+
+    ports:
+      - "127.0.0.1:8080:80"
+
+    volumes:
+      - crm_data:/var/www/html/data
+      - crm_custom:/var/www/html/custom
+      - crm_client_custom:/var/www/html/client/custom
+
+    healthcheck:
+      test: ["CMD", "bin/command", "app-check"]
+      start_period: 30s
+      interval: 30s
+      timeout: 20s
+      retries: 5
+
+    depends_on:
+      crm-db:
+        condition: service_healthy
+
+    networks:
+      - agencyflow_network
+
+  crm-daemon:
+    image: espocrm:10.1.6
+    restart: unless-stopped
+    entrypoint: docker-daemon.sh
+
+    volumes_from:
+      - espocrm
+
+    depends_on:
+      espocrm:
+        condition: service_healthy
+
+    networks:
+      - agencyflow_network
+
+  backend:
+    build: ./backend
+    restart: unless-stopped
+
+    environment:
+      BACKEND_API_KEY: ${BACKEND_API_KEY:?Set BACKEND_API_KEY}
+      DEMO_UI_KEY: ${DEMO_UI_KEY:?Set DEMO_UI_KEY}
+      N8N_INTAKE_KEY: ${N8N_INTAKE_KEY:?Set N8N_INTAKE_KEY}
+      N8N_APPROVAL_KEY: ${N8N_APPROVAL_KEY:?Set N8N_APPROVAL_KEY}
+
+    ports:
+      - "127.0.0.1:8000:8000"
+
+    networks:
+      - agencyflow_network
+  mailpit:
+    image: axllent/mailpit:v1.27.4
+    restart: unless-stopped
+
+    environment:
+      MP_SMTP_AUTH_ACCEPT_ANY: "1"
+      MP_SMTP_AUTH_ALLOW_INSECURE: "1"
+      MP_DATABASE: /data/mailpit.db
+
+    ports:
+      - "127.0.0.1:8025:8025"
+
+    volumes:
+      - mailpit_data:/data
+
+    networks:
+      - agencyflow_network
+
+
+
+volumes:
+  postgres_data:
+  n8n_data:
+  qdrant_data:
+  crm_db_data:
+  crm_data:
+  crm_custom:
+  crm_client_custom:
+  mailpit_data:
+networks:
+  agencyflow_network:
+    driver: bridge
