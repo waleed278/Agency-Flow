@@ -10,10 +10,14 @@ services:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD}
       N8N_DB_PASSWORD: ${N8N_DB_PASSWORD}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?Set APP_DB_PASSWORD}
+      APP_REPORTING_PASSWORD: ${APP_REPORTING_PASSWORD:?Set APP_REPORTING_PASSWORD}
 
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./infrastructure/init-db.sh:/docker-entrypoint-initdb.d/init-db.sh:ro
+      - ./infrastructure/20-agencyflow.sql:/docker-entrypoint-initdb.d/20-agencyflow.sql:ro
+      - ./agencyflow-v2/schema.sql:/opt/agencyflow/schema.sql:ro
 
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -h localhost -U postgres"]
@@ -179,8 +183,18 @@ services:
       N8N_INTAKE_KEY: ${N8N_INTAKE_KEY:?Set N8N_INTAKE_KEY}
       N8N_APPROVAL_KEY: ${N8N_APPROVAL_KEY:?Set N8N_APPROVAL_KEY}
 
+      APP_DB_HOST: postgres
+      APP_DB_PORT: "5432"
+      APP_DB_NAME: agencyflow_app
+      APP_DB_USER: agencyflow_app
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?Set APP_DB_PASSWORD}
+
     ports:
       - "127.0.0.1:8000:8000"
+
+    depends_on:
+      postgres:
+        condition: service_healthy
 
     networks:
       - agencyflow_network

@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AgencyFlow | Inquiry operations</title>
+<style>
+[hidden]{display:none!important}*{box-sizing:border-box}body{margin:0;background:#f5f7fa;color:#172c3c;font:14px/1.5 system-ui,sans-serif}header{background:#102f40;color:white;padding:22px max(20px,calc((100% - 1160px)/2));display:flex;gap:24px;align-items:center;justify-content:space-between;flex-wrap:wrap}header h1{margin:0;font-size:24px;letter-spacing:-.7px}header p{color:#bed1dc;margin:3px 0}main{max-width:1200px;margin:auto;padding:20px;display:grid;grid-template-columns:1fr 1.25fr;gap:18px}.panel{background:white;border:1px solid #dce5ea;border-radius:13px;padding:22px;min-width:0}.wide{grid-column:1/-1}h2{font-size:19px;margin:0 0 14px}h3{font-size:14px;margin:16px 0 4px}label{display:block;margin:12px 0 4px;font-weight:600}input,textarea{width:100%;border:1px solid #bdcbd3;padding:10px;border-radius:8px;font:inherit;color:inherit}textarea{min-height:110px;resize:vertical}button{font:inherit;font-weight:650;background:#087c80;color:white;border:0;border-radius:8px;padding:10px 14px;cursor:pointer}button:disabled{opacity:.45;cursor:not-allowed}.secondary{background:#e8eef2;color:#294352}.bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.bar h2{margin:0;flex:1}#submit{width:100%;margin-top:18px}.notice{background:#e8f1f4;color:#315364;padding:12px 15px;border-radius:8px}.muted{font-size:13px;color:#5f7482}.tag{display:inline-block;border-radius:50px;padding:4px 9px;background:#e8eef2;font-size:12px;font-weight:650}.tag[data-status=completed]{background:#dff2e7;color:#146340}.tag[data-status=pending_approval]{background:#fff0d3;color:#8b4e04}.tag[data-status=needs_reconciliation]{background:#fbe5e3;color:#942e27}.draft,pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f4f7fa;border-radius:8px;padding:14px}.scroll{overflow-x:auto}table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:10px 8px;border-bottom:1px solid #e6edf0;vertical-align:middle}th{font-size:12px;color:#607784}td button{padding:6px 10px;font-size:12px}#feedback{min-height:1.5em;color:#36576a;white-space:pre-wrap}a{color:#096e77}footer{grid-column:1/-1;color:#5f7482} @media(max-width:760px){main{grid-template-columns:1fr;padding:12px}.panel{padding:16px}}
+</style>
+</head>
+<body>
+<header><div><h1>AgencyFlow AI</h1><p>Inquiry intake &amp; approval operations</p></div><div><label for="key">Operator access key</label><div class="bar"><input id="key" type="password" autocomplete="off" style="width:190px"><button id="load" class="secondary">Load queue</button></div></div></header>
+<main>
+<div class="notice wide">Private demo · Use synthetic customer data only. Email delivery is through Mailpit, not a real customer inbox.</div>
+<section class="wide panel">
+<div class="bar"><h2>Inquiry queue</h2><button class="secondary" id="refresh">Refresh</button></div>
+<p class="muted" id="queueSummary">Enter the operator access key to load the latest 50 records.</p>
+<div class="scroll"><table><thead><tr><th>Inquiry</th><th>Customer</th><th>Status</th><th>Updated</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
+</section>
+<section class="panel">
+<h2>New inquiry</h2>
+<form id="intake">
+<label for="name">Customer name</label><input id="name" required maxlength="200" placeholder="Ahmed Khan">
+<label for="email">Email address</label><input id="email" required type="email" maxlength="254" placeholder="ahmed@example.com">
+<label for="message">Project requirements</label><textarea id="message" required maxlength="6000" placeholder="Describe what the customer needs"></textarea>
+<label for="budget">Budget (USD, optional)</label><input id="budget" type="number" min="0" step="any">
+<button id="submit" type="submit">Analyze inquiry</button>
+</form>
+<p id="feedback" role="status" aria-live="polite"></p>
+<button id="newKey" class="secondary" hidden>Start a distinct request</button>
+</section>
+<section class="panel">
+<h2>Human review</h2><span class="tag" id="status">Select an inquiry</span>
+<p class="muted" id="reference"></p>
+<div id="review" hidden><h3>Customer request</h3><div id="original"></div>
+<h3>Classification</h3><div id="classification"></div>
+<h3>Knowledge sources</h3><div id="sources"></div>
+<h3>Validation notes</h3><div id="issues"></div>
+<h3>Proposed customer reply</h3><div class="draft" id="draft"></div></div>
+<div id="actions" class="bar" hidden style="margin-top:17px"><button id="approve">Approve and execute</button><button class="secondary" id="reject">Reject</button></div>
+<pre id="result" hidden></pre><p class="muted" id="expiry"></p>
+</section>
+<footer>Business results: <a href="http://localhost:8080/" target="_blank" rel="noopener">EspoCRM</a> · <a href="http://localhost:8025/" target="_blank" rel="noopener">Mailpit</a> · <a href="http://localhost:5680/" target="_blank" rel="noopener">n8n executions</a></footer>
+</main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+let selected=null,busy=false;
+const words=s=>String(s||'').replaceAll('_',' ');
+function lock(state){busy=state; for(const id of ['submit','load','refresh','approve','reject','newKey'])$(id).disabled=state;}
+function say(s){$('feedback').textContent=s;}
+async function api(path,body){
+ const key=$('key').value;
+ if(!key)throw new Error('Enter operator access key.');
+ const opts={cache:'no-store',headers:{'X-Demo-Key':key}};
+ if(body!==undefined){opts.method='POST';opts.headers['Content-Type']='application/json';opts.body=JSON.stringify(body)}
+ const r=await fetch('/demo/'+path,opts),data=await r.json().catch(()=>({detail:'Unexpected response'}));
+ if(!r.ok)throw new Error(typeof data.detail==='string'?data.detail:JSON.stringify(data.detail));
+ return data;
+}
+function listText(v,fallback){return Array.isArray(v)?v.join(' · ')||fallback:v?String(v):fallback;}
+function show(item){
+ selected=item; const rev=item.review||{},p=item.payload||{};
+ $('status').textContent=words(item.status);$('status').dataset.status=item.status;
+ $('reference').textContent=item.inquiry_id;
+ $('review').hidden=!item.review;
+ $('original').textContent=p.message||'';
+ $('classification').textContent=rev.classification||'Not returned';
+ $('sources').textContent=listText(rev.sources,'None returned');
+ $('issues').textContent=listText(rev.validation_issues,'No rule issues reported');
+ $('draft').textContent=rev.draft_response||'';
+ $('actions').hidden=item.status!=='pending_approval';
+ $('result').hidden=!item.result;
+ $('result').textContent=item.result?JSON.stringify(item.result,null,2):'';
+ $('expiry').textContent=item.status==='pending_approval'?'Review until '+new Date(item.expires_at).toLocaleString():item.status==='needs_reconciliation'?'Inspect n8n execution, CRM and Mailpit before taking further action. No automatic retry.':item.status==='analyzing'||item.status==='executing'?'Processing or interrupted. Refresh and inspect the related execution if it stays here.':'';
+}
+async function load(){
+ const items=await api('inquiries');
+ $('queueSummary').textContent=items.length+' recent inquiries · '+items.filter(x=>x.status==='pending_approval').length+' pending review';
+ const tbody=$('rows');tbody.replaceChildren();
+ for(const item of items){
+  const tr=document.createElement('tr');
+  for(const value of [item.inquiry_id,item.payload?.name||'',words(item.status),new Date(item.updated_at).toLocaleString()]){
+   const td=document.createElement('td');td.textContent=value;tr.append(td);
+  }
+  const td=document.createElement('td'),b=document.createElement('button');b.className='secondary';b.textContent='View';b.onclick=()=>{if(!busy)show(item)};td.append(b);tr.append(td);tbody.append(tr);
+ }
+ if(selected){const fresh=items.find(x=>x.inquiry_id===selected.inquiry_id);if(fresh)show(fresh)}
+}
+async function refresh(){if(busy)return;lock(true);try{await load();say('Queue refreshed.')}catch(e){say(e.message)}finally{lock(false)}}
+$('load').onclick=$('refresh').onclick=refresh;
+$('intake').onsubmit=async e=>{
+ e.preventDefault();if(busy)return;lock(true);
+ try{
+  let key=sessionStorage.getItem('agencyflowRequestKey');
+  if(!key){key=crypto.randomUUID();sessionStorage.setItem('agencyflowRequestKey',key)}
+  say('Analyzing…');
+  const item=await api('intake',{request_key:key,name:$('name').value,email:$('email').value,message:$('message').value,budget_usd:$('budget').value===''?null:Number($('budget').value)});
+  sessionStorage.removeItem('agencyflowRequestKey');$('newKey').hidden=true;
+  show(item);say('Inquiry saved: '+item.inquiry_id);await load();
+ }catch(e){say(e.message+' If the request outcome is unclear, refresh the queue before starting a distinct request.');$('newKey').hidden=false}
+ finally{lock(false)}
+};
+$('newKey').onclick=()=>{if(confirm('Only start a distinct request after checking the queue and n8n for the earlier request. Continue?')){sessionStorage.removeItem('agencyflowRequestKey');$('newKey').hidden=true;say('Ready for a distinct inquiry.')}};
+async function decide(decision){
+ if(busy||selected?.status!=='pending_approval')return;lock(true);
+ try{say('Submitting decision…');const item=await api('decision',{inquiry_id:selected.inquiry_id,decision});show(item);say('Current state: '+words(item.status));await load()}
+ catch(e){say(e.message+' Refresh the queue and inspect the n8n execution.')}
+ finally{lock(false)}
+}
+$('approve').onclick=()=>decide('approved');$('reject').onclick=()=>decide('rejected');
+if(sessionStorage.getItem('agencyflowRequestKey'))$('newKey').hidden=false;
+</script>
+</body>
+</html>
