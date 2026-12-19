@@ -1,0 +1,151 @@
+{
+  "name": "AgencyFlow - Knowledge Ingestion",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -1904,
+        -1056
+      ],
+      "id": "3b3eb14e-0239-42db-93e8-31eca8732244",
+      "name": "When clicking ‘Execute workflow’"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "73fff485-bf91-4005-a3ca-3960c4d47efc",
+              "name": "knowledge",
+              "value": "DOCUMENT: SERVICES-001  Company provides: - Web development - E-commerce development - Mobile application development - Game development - Digital marketing - UI/UX design - Software quality assurance  Blockchain development and hardware installation are not currently offered.  DOCUMENT: PRICING-001  Indicative starting prices: - Business website: $1,000 - E-commerce website: $3,000 - Mobile application: $5,000  Final pricing requires management approval.  DOCUMENT: POLICY-001  Standard project support is available Monday to Friday during business hours.  24/7 support requires a separate agreement.  Delivery timelines must be approved by the engineering department.  DOCUMENT: PORTFOLIO-001  Previous projects include: - Fashion e-commerce platform - Restaurant ordering application - Inventory management system - Educational mobile application",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        -1664,
+        -1072
+      ],
+      "id": "4bd5b516-9282-4b76-abb0-7677460f2453",
+      "name": "Edit Fields"
+    },
+    {
+      "parameters": {
+        "mode": "insert",
+        "memoryKey": {
+          "__rl": true,
+          "mode": "list",
+          "value": "agencyflow_knowledge"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreInMemory",
+      "typeVersion": 1.4,
+      "position": [
+        -1440,
+        -1056
+      ],
+      "id": "d1ca1a53-9a44-4def-a393-0c5b5a53bcee",
+      "name": "Simple Vector Store"
+    },
+    {
+      "parameters": {
+        "jsonMode": "expressionData",
+        "jsonData": "=\t{{ $json.knowledge }}",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.documentDefaultDataLoader",
+      "typeVersion": 1.1,
+      "position": [
+        -1312,
+        -848
+      ],
+      "id": "460c5263-d38c-41b6-8abb-2054f1da100d",
+      "name": "Default Data Loader"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.embeddingsOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        -1536,
+        -800
+      ],
+      "id": "3642f28d-2a27-4ffc-91f4-2f71aed461a0",
+      "name": "Embeddings OpenAI",
+      "credentials": {
+        "openAiApi": {
+          "id": "1Hy9AsSSCFRv1eFH",
+          "name": "OpenAI account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields": {
+      "main": [
+        [
+          {
+            "node": "Simple Vector Store",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Default Data Loader": {
+      "ai_document": [
+        [
+          {
+            "node": "Simple Vector Store",
+            "type": "ai_document",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings OpenAI": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Simple Vector Store",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "6de3a6d3-3a94-4b7d-99ba-fc26953bf8e6",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "de5d7a24d60b30fdd0391714cf8ae6f6a1c5b6554cc9c438a4bc415014fa1dab"
+  },
+  "nodeGroups": [],
+  "id": "2UebUuKq6ermrVeR",
+  "tags": []
+}
