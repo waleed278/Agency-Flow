@@ -1,0 +1,147 @@
+{
+  "name": "AgencyFlow - CRM Lookup Tool",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "email"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        -480,
+        -80
+      ],
+      "id": "96719582-61d8-48a1-b21c-4f4394b80f65",
+      "name": "When Executed by Another Workflow"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const email = String($json.email ?? \"\")\n  .trim()\n  .toLowerCase();\n\nif (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) {\n  throw new Error(\"Invalid email address\");\n}\n\nreturn {\n  json: { email }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -288,
+        -96
+      ],
+      "id": "fa9190ec-6355-4dea-b907-597bd803b097",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const records = $json.list ?? [];\n\nreturn {\n  json: {\n    existing_lead: records.length > 0,\n    total_matches: $json.total ?? records.length,\n    statuses: records.map(record => record.status),\n    source: \"EspoCRM\"\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        160,
+        -96
+      ],
+      "id": "7d06f2c5-e297-49f7-a8dc-ea04a40a4c39",
+      "name": "Format CRM RESULT"
+    },
+    {
+      "parameters": {
+        "url": "http://espocrm/api/v1/Lead",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "where[0][type]",
+              "value": "equals"
+            },
+            {
+              "name": "where[0][attribute]",
+              "value": "emailAddress"
+            },
+            {
+              "name": "where[0][value]",
+              "value": "={{ $json.email }}"
+            },
+            {
+              "name": "select",
+              "value": "id,status"
+            },
+            {
+              "name": "maxSize",
+              "value": "5"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        -64,
+        -96
+      ],
+      "id": "065dfde8-6180-40cb-9ce4-c2de0bd032e8",
+      "name": "Search CRM Lead",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "5w3KSBhEpi1XGdGI",
+          "name": "EspoCrm"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Search CRM Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search CRM Lead": {
+      "main": [
+        [
+          {
+            "node": "Format CRM RESULT",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "af165087-e5d4-4d79-865b-17e968341d92",
+  "meta": {
+    "instanceId": "3c47ad830f8b810aae39ba01d344f3688df959468ac7fbe6aa0e4d4942bf9da7"
+  },
+  "nodeGroups": [],
+  "id": "dFbQVL8ww6iqGPkf",
+  "tags": []
+}

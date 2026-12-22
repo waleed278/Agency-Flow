@@ -1,0 +1,96 @@
+{
+  "name": "AgencyFlow - MCP Server",
+  "nodes": [
+    {
+      "parameters": {
+        "authentication": "bearerAuth",
+        "path": "agencyflow-crm"
+      },
+      "type": "@n8n/n8n-nodes-langchain.mcpTrigger",
+      "typeVersion": 2.1,
+      "position": [
+        -720,
+        -96
+      ],
+      "id": "2762c8a0-a683-4a7b-8347-161b596b2d0d",
+      "name": "MCP Server Trigger",
+      "webhookId": "143f4a89-60a6-4975-b59f-a9950216b8c4",
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "slnswG4m7cphtx0l",
+          "name": "Bearer Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "description": "Search EspoCRM for an existing lead using an\nexact email address.\n\nUse this tool to check whether the current\ninquiry belongs to an existing lead.\n\nThis is a read-only tool.",
+        "workflowId": {
+          "__rl": true,
+          "value": "dFbQVL8ww6iqGPkf",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/dFbQVL8ww6iqGPkf",
+          "cachedResultName": "AgencyFlow - CRM Lookup Tool"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "email": "={{ $fromAI('email', 'Email address of the current lead', 'string') }}"
+          },
+          "matchingColumns": [
+            "email"
+          ],
+          "schema": [
+            {
+              "id": "email",
+              "displayName": "email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        -464,
+        80
+      ],
+      "id": "cf2bedc5-8fa9-4fc9-bd38-dec8dfc63199",
+      "name": "search_crm_lead"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "search_crm_lead": {
+      "ai_tool": [
+        [
+          {
+            "node": "MCP Server Trigger",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "3835829b-f3a4-4e5e-a061-b57abbd97c85",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "3c47ad830f8b810aae39ba01d344f3688df959468ac7fbe6aa0e4d4942bf9da7"
+  },
+  "nodeGroups": [],
+  "id": "VhW6wtwHgKuoqDMN",
+  "tags": []
+}
